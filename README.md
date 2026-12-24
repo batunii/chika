@@ -71,7 +71,10 @@ CI builds the debug APK on every push/PR — see [`.github/workflows/ci.yml`](.g
    row).
 3. The **planner** merges runs of small adjacent panels (capped for readability) and divides
    oversized panels with a single cut placed between bubble groups.
-4. If the model finds nothing on a page, the reader falls back to showing the whole page.
+4. If the model finds nothing usable on a page (or everything collapses into a single region), the
+   whole page is treated as one panel and divided by the planner's size rules, so it is still read
+   in zoom steps (see `PanelPipeline.zoomRegions`). The page is shown as one whole-page view only
+   when that still leaves fewer than two regions, or when detection itself fails.
 
 ## Architecture
 
