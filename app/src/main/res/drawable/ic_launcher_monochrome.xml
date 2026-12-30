@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generated: CHIKA wordmark icon, redrawn from Anton to match the brand tile. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#FF000000" android:pathData="M30.297 65.435Q27.64 65.435 26.02 63.78Q24.4 62.125 24.4 59.149V47.855Q24.4 44.295 25.811 42.403Q27.223 40.512 30.408 40.512Q32.146 40.512 33.502 41.152Q34.858 41.791 35.637 43.064Q36.416 44.337 36.416 46.27V50.498H31.548V46.882Q31.548 45.783 31.27 45.401Q30.992 45.018 30.408 45.018Q29.726 45.018 29.49 45.512Q29.254 46.006 29.254 46.826V59.079Q29.254 60.094 29.553 60.512Q29.852 60.929 30.408 60.929Q31.034 60.929 31.291 60.414Q31.548 59.9 31.548 59.079V54.67H36.472V59.302Q36.472 62.528 34.845 63.982Q33.217 65.435 30.297 65.435Z" />
+    <path android:fillColor="#FF000000" android:pathData="M37.932 65.213V40.734H42.8V49.483H45.109V40.734H49.976V65.213H45.109V54.114H42.8V65.213Z" />
+    <path android:fillColor="#FF000000" android:pathData="M51.757 65.213V40.734H56.485V65.213Z" />
+    <path android:fillColor="#FF000000" android:pathData="M58.266 65.213V40.734H63.106V50.54L65.386 40.734H70.31L67.57 51.944L70.88 65.213H65.804L63.133 53.363V65.213Z" />
+    <path android:fillColor="#FF000000" android:pathData="M70.88 65.213 73.245 40.734H81.548L83.87 65.213H79.239L78.891 61.263H75.943L75.637 65.213ZM76.29 57.354H78.516L77.445 44.907H77.222Z" />
+</vector>

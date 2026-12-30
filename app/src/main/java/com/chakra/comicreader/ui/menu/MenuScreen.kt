@@ -33,7 +33,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.chakra.comicreader.ui.brand.ChikaWordmark
@@ -52,6 +56,7 @@ import com.chakra.comicreader.ui.theme.Ochre
 private const val DONATION_URL = "https://github.com/batunii/chika"
 private const val PRIVACY_URL = "https://github.com/batunii/chika/blob/main/PRIVACY.md"
 private const val LICENSES_URL = "https://github.com/batunii/chika/blob/main/THIRD_PARTY_NOTICES.md"
+private const val STUDIO_URL = "https://www.pid1.studio"
 
 @Composable
 fun MenuScreen(
@@ -124,13 +129,7 @@ fun MenuScreen(
             Spacer(Modifier.size(12.dp))
             OchreBadge("VERSION $version")
             Spacer(Modifier.size(14.dp))
-            Text(
-                "Made with ❤️ by Chakra",
-                fontFamily = Archivo,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 14.sp,
-                color = Cream,
-            )
+            StudioCredit { openUrl(STUDIO_URL) }
             Spacer(Modifier.size(18.dp))
             Text(
                 "Chika is a comic reader that detects panels on-device and guides you through each " +
@@ -268,4 +267,27 @@ private fun ToggleRow(
             ),
         )
     }
+}
+
+/**
+ * "Made with ❤️ by pid[1]", with the studio name set like its wordmark on pid1.studio:
+ * monospace, "pid" semibold, the brackets light and muted, the 1 bold. Opens the studio site.
+ */
+@Composable
+private fun StudioCredit(onClick: () -> Unit) {
+    val mono = FontFamily.Monospace
+    Text(
+        buildAnnotatedString {
+            append("Made with ❤️ by ")
+            withStyle(SpanStyle(fontFamily = mono, fontWeight = FontWeight.SemiBold)) { append("pid") }
+            withStyle(SpanStyle(fontFamily = mono, fontWeight = FontWeight.Normal, color = CreamMuted)) { append("[") }
+            withStyle(SpanStyle(fontFamily = mono, fontWeight = FontWeight.Bold)) { append("1") }
+            withStyle(SpanStyle(fontFamily = mono, fontWeight = FontWeight.Normal, color = CreamMuted)) { append("]") }
+        },
+        modifier = Modifier.clickable(onClickLabel = "Open the pid1 studio website", onClick = onClick),
+        fontFamily = Archivo,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 14.sp,
+        color = Cream,
+    )
 }

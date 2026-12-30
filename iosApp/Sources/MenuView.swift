@@ -8,6 +8,7 @@ struct MenuView: View {
 
     /// Points at the project repository (was the maintainer's personal GitHub Pages site).
     private static let repoURL = URL(string: "https://github.com/batunii/chika")!
+    private static let studioURL = URL(string: "https://www.pid1.studio")!
 
     private var version: String {
         let info = Bundle.main.infoDictionary
@@ -58,8 +59,18 @@ struct MenuView: View {
                     Spacer().frame(height: 12)
                     OchreBadge(text: "Version \(version)")
                     Spacer().frame(height: 14)
-                    Text("Made with ❤️ by Chakra")
-                        .font(.archivo(14)).foregroundColor(Chika.cream)
+                    // Studio credit, with "pid[1]" set like the wordmark on pid1.studio.
+                    Link(destination: Self.studioURL) {
+                        Text("Made with ❤️ by ").font(.archivo(14))
+                            + Text("pid").font(.system(size: 14, weight: .semibold, design: .monospaced))
+                            + Text("[").font(.system(size: 14, weight: .regular, design: .monospaced))
+                                .foregroundColor(Chika.creamMuted)
+                            + Text("1").font(.system(size: 14, weight: .bold, design: .monospaced))
+                            + Text("]").font(.system(size: 14, weight: .regular, design: .monospaced))
+                                .foregroundColor(Chika.creamMuted)
+                    }
+                    .foregroundColor(Chika.cream)
+                    .accessibilityLabel("Made with love by pid1. Opens the studio website.")
                     Spacer().frame(height: 18)
                     Text("Chika is a comic reader that detects panels on-device and guides you "
                          + "through each page, panel by panel.")
