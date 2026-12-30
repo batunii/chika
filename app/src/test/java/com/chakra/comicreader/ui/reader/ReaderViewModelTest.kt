@@ -164,7 +164,7 @@ class ReaderViewModelTest {
     /** Issue #8: panels are planned for the reader's screen, and a rotation re-plans the page in view. */
     @Test
     fun viewportReachesTheDetectorAndRotationReplans() {
-        val id = comic(goodPages(2))
+        val id = comic(goodPages(1)) // one page: no next-page prefetch to race the call counts below
         val source = FakePanelSource(threePanels)
         val vm = vm(id, source)
         vm.setViewport(411f, 914f)
