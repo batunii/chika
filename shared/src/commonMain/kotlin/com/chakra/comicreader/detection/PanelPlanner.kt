@@ -16,6 +16,14 @@ package com.chakra.comicreader.detection
  *
  * Works in normalized `[0,1]` coordinates; real pixel aspect uses the page dimensions, since a
  * normalized square isn't a real square on a non-square page.
+ *
+ * **Screen-aware splitting.** The side-by-side splits above exist because a wide panel shown whole on
+ * a portrait phone is barely bigger than it is in the whole-page view. On a landscape phone or a
+ * tablet the same panel already displays large, and cutting it only breaks the art (issue #8). When
+ * the caller passes the reader's [ReaderViewport], a side-by-side split is skipped if the panel shown
+ * whole would be at least as readable as [Config.minReadablePageWidthDp] (and a broad full-width panel
+ * is cut into top/bottom halves only, when those fit). Without a viewport the planner behaves exactly
+ * as before; on portrait phones the result is unchanged either way.
  */
 object PanelPlanner {
 
@@ -55,6 +63,14 @@ object PanelPlanner {
         /** On a spread, a panel at least this wide (≈ one page-half) is "full width of its own page",
          *  so a big per-page panel on a wide spread is broken into more parts instead of left whole. */
         val spreadPageWidthFraction: Float = 0.42f,
+        // --- screen-aware splitting (only with a viewport) ---
+        /**
+         * A region is readable whole when, fitted to the viewport, the page it belongs to would be
+         * drawn at least this wide (dp; per page on a spread). A portrait phone (~360–480 dp) showing a
+         * full-width panel stays well below it, so phones keep splitting; landscape phones and tablets
+         * clear it, so wide panels are shown whole there.
+         */
+        val minReadablePageWidthDp: Float = 600f,
     ) {
         companion object {
             /**
@@ -83,6 +99,7 @@ object PanelPlanner {
         pageH: Int,
         rightToLeft: Boolean,
         config: Config = Config(),
+        viewport: ReaderViewport? = null,
     ): List<Panel> {
         if (ordered.isEmpty()) return ordered
         val pageAspect = pageW.toFloat() / pageH.toFloat()
@@ -92,7 +109,7 @@ object PanelPlanner {
         for (region in merged) {
             val p = region.panel
             if (!region.merged && shouldDivide(p, pageAspect, config)) {
-                result += divide(p, bubbles, pageAspect, rightToLeft, config)
+                result += divide(p, bubbles, pageAspect, rightToLeft, config, viewport)
             } else {
                 result += p
             }
@@ -147,19 +164,33 @@ object PanelPlanner {
         pageAspect: Float,
         rightToLeft: Boolean,
         config: Config,
+        viewport: ReaderViewport?,
     ): List<Panel> {
+        val spread = isSpread(pageAspect, config)
+        // Screen-aware: a panel that would be cut side by side but already reads comfortably whole on
+        // this screen (landscape phone, tablet) is shown whole. Tall panels keep their top/bottom cut.
+        if (viewport != null && cutsSideBySide(panel, pageAspect, spread, config) &&
+            readsWhole(panel, pageAspect, spread, viewport, config)
+        ) {
+            return listOf(panel)
+        }
         // Double-page spread: the two pages are one merged image, so a panel spanning them is read
         // row by row across the full width — a piece on the left page and one at the same height on
         // the right page are consecutive, NOT "whole right page then whole left page". Split into a
         // 4-column grid (≈2 columns per page), with a second row when it's also tall, emitted in
         // reading order (top→bottom, each row left→right or right→left).
-        if (isSpread(pageAspect, config) && isCrossPage(panel, config)) {
+        if (spread && isCrossPage(panel, config)) {
             val rows = if (panel.height >= config.broadHeightFraction) 2 else 1
+            // With a viewport, one piece per page is enough when each page-half reads whole.
+            if (viewport != null) {
+                val halves = gridSplit(panel, cols = 2, rows = rows, rightToLeft)
+                if (halves.all { readsWhole(it, pageAspect, spread, viewport, config) }) return halves
+            }
             return gridSplit(panel, cols = 4, rows = rows, rightToLeft)
         }
         // A panel as wide as the page (or, on a spread, as wide as one page) → 2 (just wide) or 4 (broad).
-        if (isFullWidth(panel, config, isSpread(pageAspect, config))) {
-            return splitByBreadth(panel, bubbles, rightToLeft, config)
+        if (isFullWidth(panel, config, spread)) {
+            return splitByBreadth(panel, bubbles, rightToLeft, config, pageAspect, spread, viewport)
         }
         // Other big, elongated, non-square panels keep the classic single cut.
         return classicDivide(panel, bubbles, pageAspect, rightToLeft, config)
@@ -187,10 +218,25 @@ object PanelPlanner {
         return pieces
     }
 
-    /** Full-width region → 4 pieces (2×2) if broad (tall too), else 2 pieces (side-by-side). */
-    private fun splitByBreadth(panel: Panel, bubbles: List<Panel>, rtl: Boolean, config: Config): List<Panel> {
+    /**
+     * Full-width region → 4 pieces (2×2) if broad (tall too), else 2 pieces (side-by-side). With a
+     * viewport, a broad panel whose top and bottom halves each read whole is cut into just those two.
+     */
+    private fun splitByBreadth(
+        panel: Panel,
+        bubbles: List<Panel>,
+        rtl: Boolean,
+        config: Config,
+        pageAspect: Float,
+        spread: Boolean,
+        viewport: ReaderViewport?,
+    ): List<Panel> {
         val inside = bubblesInside(panel, bubbles)
         return if (panel.height >= config.broadHeightFraction) {
+            if (viewport != null) {
+                val rows = halveTopBottom(panel, inside, config)
+                if (rows.all { readsWhole(it, pageAspect, spread, viewport, config) }) return rows
+            }
             quarter(panel, inside, rtl, config)
         } else {
             halveLeftRight(panel, inside, rtl, config)
@@ -203,6 +249,15 @@ object PanelPlanner {
         val left = Panel(panel.left, panel.top, cut, panel.bottom)
         val right = Panel(cut, panel.top, panel.right, panel.bottom)
         return if (rtl) listOf(right, left) else listOf(left, right)
+    }
+
+    /** Two stacked pieces (one horizontal, bubble-aware cut), top first. */
+    private fun halveTopBottom(panel: Panel, inside: List<Panel>, config: Config): List<Panel> {
+        val cut = cutPosition(inside.map { it.top }, inside.map { it.bottom }, panel.top, panel.bottom, config)
+        return listOf(
+            Panel(panel.left, panel.top, panel.right, cut),
+            Panel(panel.left, cut, panel.right, panel.bottom),
+        )
     }
 
     /** Four pieces in a 2×2 grid (one vertical + one horizontal, bubble-aware cut). */
@@ -229,12 +284,31 @@ object PanelPlanner {
         return if (realAspect(panel, pageAspect) >= config.squareAspectHigh) {
             halveLeftRight(panel, inside, rtl, config) // wide → vertical cut
         } else {
-            val cut = cutPosition(inside.map { it.top }, inside.map { it.bottom }, panel.top, panel.bottom, config)
-            listOf(
-                Panel(panel.left, panel.top, panel.right, cut),
-                Panel(panel.left, cut, panel.right, panel.bottom),
-            ) // tall → horizontal cut
+            halveTopBottom(panel, inside, config) // tall → horizontal cut
         }
+    }
+
+    /** Whether [divide] would cut this panel side by side (any vertical cut), rather than top/bottom only. */
+    private fun cutsSideBySide(panel: Panel, pageAspect: Float, spread: Boolean, c: Config): Boolean =
+        (spread && isCrossPage(panel, c)) || isFullWidth(panel, c, spread) ||
+            realAspect(panel, pageAspect) >= c.squareAspectHigh
+
+    /**
+     * Whether [panel], fitted to [viewport], draws its page at least [Config.minReadablePageWidthDp]
+     * wide (per page on a spread) — i.e. it is already zoomed in far enough to read without cutting.
+     */
+    private fun readsWhole(
+        panel: Panel,
+        pageAspect: Float,
+        spread: Boolean,
+        viewport: ReaderViewport,
+        c: Config,
+    ): Boolean {
+        if (panel.width <= 0f || panel.height <= 0f || viewport.widthDp <= 0f || viewport.heightDp <= 0f) return false
+        // Fit scale in dp per page-width: limited by whichever viewport side the panel fills first.
+        val pageWidthDp = minOf(viewport.widthDp / panel.width, viewport.heightDp * pageAspect / panel.height)
+        val perPage = if (spread) pageWidthDp / 2f else pageWidthDp
+        return perPage >= c.minReadablePageWidthDp
     }
 
     private fun bubblesInside(panel: Panel, bubbles: List<Panel>): List<Panel> =
@@ -310,3 +384,9 @@ object PanelPlanner {
     private fun union(a: Panel, b: Panel): Panel =
         Panel(minOf(a.left, b.left), minOf(a.top, b.top), maxOf(a.right, b.right), maxOf(a.bottom, b.bottom))
 }
+
+/**
+ * The area the reader draws pages into, in density-independent pixels (Android dp / iOS points).
+ * Lets [PanelPlanner] skip splits a wide screen doesn't need.
+ */
+data class ReaderViewport(val widthDp: Float, val heightDp: Float)

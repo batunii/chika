@@ -52,7 +52,7 @@ class MlPanelDetector private constructor(
         )
     }
 
-    override fun detect(page: Bitmap, rightToLeft: Boolean): List<Panel>? = synchronized(lock) {
+    override fun detect(page: Bitmap, rightToLeft: Boolean, viewport: ReaderViewport?): List<Panel>? = synchronized(lock) {
         val result = try {
             run(page)
         } catch (t: Throwable) {
@@ -61,7 +61,7 @@ class MlPanelDetector private constructor(
         }
         // Single shared post-processing path (gap-fill → order → merge/divide), same as iOS.
         val planned = PanelPipeline.zoomRegions(
-            result.panels, result.bubbles, result.pageW, result.pageH, rightToLeft,
+            result.panels, result.bubbles, result.pageW, result.pageH, rightToLeft, viewport,
         )
         Log.i(TAG, "panels=${result.panels.size} bubbles=${result.bubbles.size} planned=${planned.size}")
         if (planned.size < 2) listOf(Panel.FULL_PAGE) else planned

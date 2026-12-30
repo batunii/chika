@@ -10,6 +10,7 @@ import com.chakra.comicreader.data.library.LibraryRepository
 import com.chakra.comicreader.data.page.PageLoader
 import com.chakra.comicreader.detection.Panel
 import com.chakra.comicreader.detection.PanelSource
+import com.chakra.comicreader.detection.ReaderViewport
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import kotlin.math.roundToInt
 
 /**
  * Reading state machine for a single comic.
@@ -45,6 +47,8 @@ class ReaderViewModel(
     private val panelCache = HashMap<Int, List<Panel>>()
 
     private var rightToLeft = false
+    /** The reader's drawing area, rounded to [VIEWPORT_STEP_DP]; panels are planned for it. */
+    private var viewport: ReaderViewport? = null
     private var navJob: Job? = null
     private var prefetchJob: Job? = null
     private var progressJob: Job? = null
@@ -144,6 +148,27 @@ class ReaderViewModel(
         goToPage(_state.value.pageIndex, targetSlot = 0)
     }
 
+    /**
+     * Tells the reader how big its drawing area is (dp), so wide panels are split only when the screen
+     * needs it (issue #8). A real change (rotation, window resize) re-plans the page in view, keeping
+     * the reader on the whole-page view so the new set of panels starts from the top.
+     */
+    fun setViewport(widthDp: Float, heightDp: Float) {
+        if (widthDp <= 0f || heightDp <= 0f) return
+        val next = ReaderViewport(
+            (widthDp / VIEWPORT_STEP_DP).roundToInt() * VIEWPORT_STEP_DP,
+            (heightDp / VIEWPORT_STEP_DP).roundToInt() * VIEWPORT_STEP_DP,
+        )
+        if (next == viewport) return
+        val first = viewport == null
+        viewport = next
+        panelCache.clear()
+        val s = _state.value
+        // A page still loading re-plans itself (see panelsFor). A page already in view is re-planned
+        // now: the first report keeps the resumed slot; a later change (rotation) goes to the whole page.
+        if (s.page != null && s.error == null) goToPage(s.pageIndex, targetSlot = if (first) s.slot else 0)
+    }
+
     private fun setSlot(slot: Int) {
         _state.update { it.copy(slot = slot) }
         persistProgress()
@@ -189,8 +214,14 @@ class ReaderViewModel(
     private suspend fun panelsFor(page: Int, bitmap: Bitmap): List<Panel> {
         panelCache[page]?.let { return it }
         val rtl = rightToLeft
-        val detected = withContext(Dispatchers.Default) { panelSource.detect(bitmap, rtl) }
-            ?: return listOf(Panel.FULL_PAGE) // detection failed: whole page now, retry next visit
+        var vp = viewport
+        var detected = withContext(Dispatchers.Default) { panelSource.detect(bitmap, rtl, vp) }
+        // The screen size can arrive (or change) while detecting: plan again for the current one.
+        while (detected != null && vp != viewport) {
+            vp = viewport
+            detected = withContext(Dispatchers.Default) { panelSource.detect(bitmap, rtl, vp) }
+        }
+        detected ?: return listOf(Panel.FULL_PAGE) // detection failed: whole page now, retry next visit
         // The direction may have been toggled while detecting; don't cache stale-order panels.
         if (rtl == rightToLeft) panelCache[page] = detected
         return detected
@@ -225,6 +256,9 @@ class ReaderViewModel(
     }
 
     companion object {
+        /** Viewport sizes are rounded to this, so tiny inset changes don't re-plan the page. */
+        private const val VIEWPORT_STEP_DP = 16f
+
         fun factory(app: ComicReaderApp, comicId: Long): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")

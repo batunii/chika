@@ -10,6 +10,7 @@ import com.chakra.comicreader.data.library.LibraryRepository
 import com.chakra.comicreader.data.settings.AppSettings
 import com.chakra.comicreader.detection.Panel
 import com.chakra.comicreader.detection.PanelSource
+import com.chakra.comicreader.detection.ReaderViewport
 import com.chakra.comicreader.testutil.TestComics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -41,9 +42,11 @@ private class FakePanelSource(
 ) : PanelSource {
     val calls = AtomicInteger()
     val lastRtl = AtomicBoolean(false)
+    @Volatile var lastViewport: ReaderViewport? = null
 
-    override fun detect(page: Bitmap, rightToLeft: Boolean): List<Panel>? {
+    override fun detect(page: Bitmap, rightToLeft: Boolean, viewport: ReaderViewport?): List<Panel>? {
         lastRtl.set(rightToLeft)
+        lastViewport = viewport
         return if (failFirstCall && calls.incrementAndGet() == 1) null else {
             if (!failFirstCall) calls.incrementAndGet()
             panels
@@ -156,6 +159,29 @@ class ReaderViewModelTest {
 
         val s = vm.await("page 0 at outro") { it.pageIndex == 0 && !it.detecting && it.page != null }
         assertEquals(s.panels.size + 1, s.slot)
+    }
+
+    /** Issue #8: panels are planned for the reader's screen, and a rotation re-plans the page in view. */
+    @Test
+    fun viewportReachesTheDetectorAndRotationReplans() {
+        val id = comic(goodPages(2))
+        val source = FakePanelSource(threePanels)
+        val vm = vm(id, source)
+        vm.setViewport(411f, 914f)
+        vm.await("page 0 loaded") { it.page != null && !it.detecting }
+        assertEquals(ReaderViewport(416f, 912f), source.lastViewport) // rounded to 16 dp
+        repeat(2) { vm.next() }
+
+        val before = source.calls.get()
+        vm.setViewport(914f, 411f) // rotate
+        vm.await("re-planned") { source.calls.get() > before && it.page != null && !it.detecting }
+        assertEquals(ReaderViewport(912f, 416f), source.lastViewport)
+        assertEquals(0, vm.state.value.slot) // back on the whole page for the new set of panels
+
+        val again = source.calls.get()
+        vm.setViewport(915f, 412f) // same size after rounding: nothing to do
+        Thread.sleep(200)
+        assertEquals(again, source.calls.get())
     }
 
     /** Regression: one undecodable page used to dead-end the reader (every nav call was blocked). */

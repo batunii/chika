@@ -22,6 +22,20 @@ object PanelPipeline {
         pageW: Int,
         pageH: Int,
         rightToLeft: Boolean,
+    ): List<Panel> = zoomRegions(panels, bubbles, pageW, pageH, rightToLeft, viewport = null)
+
+    /**
+     * As above, planned for the screen the reader is drawing into: on a wide [viewport] (landscape
+     * phone, tablet) wide panels that already read comfortably are not cut. Null = screen-agnostic.
+     * A separate overload (not a default argument) so the Swift signature of the one above is unchanged.
+     */
+    fun zoomRegions(
+        panels: List<Panel>,
+        bubbles: List<Panel>,
+        pageW: Int,
+        pageH: Int,
+        rightToLeft: Boolean,
+        viewport: ReaderViewport?,
     ): List<Panel> {
         // Add any large, roughly-rectangular region the model left uncovered as a panel, so missed
         // panels get numbered too — then order and plan as usual.
@@ -30,11 +44,11 @@ object PanelPipeline {
         val config = if (rightToLeft) PanelPlanner.Config.MANGA else PanelPlanner.Config()
         val filled = PanelGapFiller.fill(panels)
         val ordered = PanelOrdering.order(filled, rightToLeft)
-        val planned = PanelPlanner.plan(ordered, bubbles, pageW, pageH, rightToLeft, config)
+        val planned = PanelPlanner.plan(ordered, bubbles, pageW, pageH, rightToLeft, config, viewport)
         if (planned.size >= 2) return pad(planned)
         // The model found nothing usable (or it collapsed to a single region): rather than show the
         // page as one panel, treat the whole page as a panel and let the ratio splitter break it up.
-        return pad(PanelPlanner.plan(listOf(Panel.FULL_PAGE), bubbles, pageW, pageH, rightToLeft, config))
+        return pad(PanelPlanner.plan(listOf(Panel.FULL_PAGE), bubbles, pageW, pageH, rightToLeft, config, viewport))
     }
 
     /** Grows each panel by [PANEL_MARGIN] of its own size per side, clamped to the page. */
