@@ -52,7 +52,8 @@ git push origin v1.0.0
 
 The workflow then:
 - derives `versionName` from the tag (`v1.0.0` → `1.0.0`) and `versionCode` deterministically from
-  it (`MAJOR*10000 + MINOR*100 + PATCH`),
+  it: `(MAJOR*10000 + MINOR*100 + PATCH) * 100 + SLOT`, where SLOT is 99 for a final release and the
+  trailing number of a pre-release (`v0.3.0` → `30099`, `v0.3.1-rc2` → `30102`),
 - builds and **signs** `app-release.aab` and `app-release.apk`,
 - creates a GitHub Release for the tag with auto-generated notes, both files, and the R8
   `mapping-<version>.txt` attached (upload the mapping to Play alongside the AAB for readable
@@ -76,3 +77,31 @@ The workflow then:
   and LiteRT 1.4.x — both ship 16 KB-aligned `.so`s. Keep that in mind on any dependency change:
   check with `unzip -p app.apk 'lib/arm64-v8a/*.so' | readelf -lW - | grep LOAD` (align must be
   0x4000).
+
+## Google Play: first release checklist (0.3.0)
+
+The repo side is ready: tag `v0.3.0` builds a signed AAB (`versionCode` 30099, targetSdk 36,
+16 KB-aligned native libs, no INTERNET permission). Store listing files live in
+`fastlane/metadata/android/en-US/`:
+
+- `title.txt`, `short_description.txt` (≤ 80 chars), `full_description.txt`
+- `changelogs/30099.txt` — "What's new" for 0.3.0 (≤ 500 chars)
+- `images/icon.png` — 512×512, square (Play applies the mask)
+- `images/featureGraphic.png` — 1024×500
+- `images/phoneScreenshots/` — **retake before submitting.** The current two show commercial
+  comics (DC's *Absolute Batman*, *Bungo Stray Dogs*); Play rejects listings that use other
+  people's copyrighted art. Use the public-domain *Little Nemo* CBZs from the
+  [`sample-comics`](https://github.com/batunii/chika/releases/tag/sample-comics) release.
+
+In the Play Console:
+
+1. Create the app with package `com.chakra.comicreader` (permanent) and enroll in Play App Signing,
+   uploading the existing `chika` upload key.
+2. Upload `app-release.aab` and `mapping-0.3.0.txt` from the GitHub Release to an
+   **internal testing** track first; promote to production once it checks out.
+3. App content: privacy policy URL (`https://github.com/batunii/chika/blob/main/PRIVACY.md`),
+   Data safety = no data collected or shared, no ads, content rating questionnaire (a reader of the
+   user's own files), target audience 13+.
+4. A new personal developer account has to run a closed test (12 testers for 14 days, last we
+   checked; the Console shows the current rule) before it can publish to production.
+

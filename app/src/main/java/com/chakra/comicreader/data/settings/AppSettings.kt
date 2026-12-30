@@ -21,8 +21,21 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean(KEY_AMOLED, false)
         set(value) { prefs.edit().putBoolean(KEY_AMOLED, value).apply() }
 
-    private companion object {
-        const val KEY_DEFAULT_RTL = "default_rtl"
-        const val KEY_AMOLED = "amoled_theme"
+    /**
+     * How many columns the library grid shows on a phone held upright (wider screens fit more at the
+     * same cover size). One of [LIBRARY_COLUMN_CHOICES].
+     */
+    var libraryColumns: Int
+        get() = prefs.getInt(KEY_LIBRARY_COLUMNS, LIBRARY_COLUMN_CHOICES.first())
+            .let { if (it in LIBRARY_COLUMN_CHOICES) it else LIBRARY_COLUMN_CHOICES.first() }
+        set(value) { prefs.edit().putInt(KEY_LIBRARY_COLUMNS, value).apply() }
+
+    companion object {
+        /** Library grid densities offered, in the order the GRID chip cycles through them. */
+        val LIBRARY_COLUMN_CHOICES = listOf(2, 3, 4)
+
+        private const val KEY_DEFAULT_RTL = "default_rtl"
+        private const val KEY_AMOLED = "amoled_theme"
+        private const val KEY_LIBRARY_COLUMNS = "library_columns"
     }
 }

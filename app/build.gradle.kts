@@ -21,7 +21,7 @@ android {
         // SLOT is 99 for a final release and the trailing number of a pre-release suffix otherwise
         // (0.2.1-rc2 → 2, bare 0.2.1-beta → 0), so a pre-release always sorts below its final
         // release and the two never share a versionCode (0.2.1-rc2 → 20102, 0.2.1 → 20199).
-        val appVersionName = System.getenv("VERSION_NAME") ?: "0.2.1"
+        val appVersionName = System.getenv("VERSION_NAME") ?: "0.3.0"
         versionName = appVersionName
         val preRelease = appVersionName.substringAfter('-', "")
         val slot = if (preRelease.isEmpty()) 99 else

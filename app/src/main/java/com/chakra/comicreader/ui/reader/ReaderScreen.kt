@@ -64,6 +64,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -126,6 +127,14 @@ fun ReaderScreen(
             window ?: return@onDispose
             WindowCompat.getInsetsController(window, view).show(WindowInsetsCompat.Type.systemBars())
         }
+    }
+
+    // Plan panels for the screen they're shown on (issue #8: wide panels stay whole in landscape and
+    // on tablets). Read from the configuration, which changes on rotation / window resize but not when
+    // the system bars hide and show, so toggling the chrome never re-plans the page.
+    val configuration = LocalConfiguration.current
+    LaunchedEffect(configuration.screenWidthDp, configuration.screenHeightDp) {
+        viewModel.setViewport(configuration.screenWidthDp.toFloat(), configuration.screenHeightDp.toFloat())
     }
 
     Box(

@@ -28,6 +28,10 @@ class LibraryViewModel(
     private val _defaultRightToLeft = MutableStateFlow(settings.defaultRightToLeft)
     val defaultRightToLeft: StateFlow<Boolean> = _defaultRightToLeft.asStateFlow()
 
+    /** Library grid columns (portrait phone); see [AppSettings.libraryColumns]. */
+    private val _columns = MutableStateFlow(settings.libraryColumns)
+    val columns: StateFlow<Int> = _columns.asStateFlow()
+
     private val _importing = MutableStateFlow(false)
     val importing: StateFlow<Boolean> = _importing.asStateFlow()
 
@@ -74,6 +78,14 @@ class LibraryViewModel(
     fun toggleDefaultDirection() {
         settings.defaultRightToLeft = !settings.defaultRightToLeft
         _defaultRightToLeft.value = settings.defaultRightToLeft
+    }
+
+    /** Steps the library grid to the next density (2 → 3 → 4 → 2 columns) and remembers it. */
+    fun cycleColumns() {
+        val choices = AppSettings.LIBRARY_COLUMN_CHOICES
+        val next = choices[(choices.indexOf(_columns.value) + 1) % choices.size]
+        settings.libraryColumns = next
+        _columns.value = next
     }
 
     fun consumeMessage() {

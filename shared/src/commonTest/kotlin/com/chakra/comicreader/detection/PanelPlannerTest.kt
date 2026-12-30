@@ -196,6 +196,64 @@ class PanelPlannerTest {
         assertEquals(2, PanelPlanner.plan(listOf(p), emptyList(), 2200, 1500, false).size) // spread
     }
 
+    // ---- screen-aware splitting (issue #8) --------------------------------------------------
+
+    private val portraitPhone = ReaderViewport(412f, 915f)
+    private val landscapePhone = ReaderViewport(915f, 412f)
+    private val portraitTablet = ReaderViewport(800f, 1280f)
+
+    private fun planOn(
+        viewport: ReaderViewport?,
+        panels: List<Panel>,
+        w: Int = pageW,
+        h: Int = pageH,
+    ) = PanelPlanner.plan(panels, emptyList(), w, h, rightToLeft = false, viewport = viewport)
+
+    @Test
+    fun fullWidthPanelStillSplitsOnPortraitPhone() {
+        val wide = Panel(0.0f, 0.3f, 1.0f, 0.6f)
+        assertEquals(planOn(null, listOf(wide)), planOn(portraitPhone, listOf(wide)))
+        assertEquals(2, planOn(portraitPhone, listOf(wide)).size)
+    }
+
+    @Test
+    fun fullWidthPanelStaysWholeInLandscape() {
+        val wide = Panel(0.0f, 0.3f, 1.0f, 0.6f)
+        assertEquals(listOf(wide), planOn(landscapePhone, listOf(wide)))
+    }
+
+    @Test
+    fun fullWidthPanelStaysWholeOnTablet() {
+        val wide = Panel(0.0f, 0.3f, 1.0f, 0.6f)
+        assertEquals(listOf(wide), planOn(portraitTablet, listOf(wide)))
+    }
+
+    @Test
+    fun broadPanelSplitsTopAndBottomOnlyInLandscape() {
+        val broad = Panel(0.0f, 0.1f, 1.0f, 0.8f)
+        assertEquals(4, planOn(portraitPhone, listOf(broad)).size)
+        val pieces = planOn(landscapePhone, listOf(broad))
+        assertEquals(2, pieces.size)
+        pieces.forEach { assertEquals(broad.left, it.left); assertEquals(broad.right, it.right) }
+        assertTrue(pieces[0].bottom <= pieces[1].top + 1e-6f, "top piece first")
+    }
+
+    @Test
+    fun tallPanelKeepsItsTopBottomCutInLandscape() {
+        val tall = Panel(0.0f, 0.05f, 0.45f, 0.95f)
+        assertEquals(planOn(null, listOf(tall)), planOn(landscapePhone, listOf(tall)))
+        assertEquals(2, planOn(landscapePhone, listOf(tall)).size)
+    }
+
+    @Test
+    fun spreadPanelSplitsOncePerPageInLandscape() {
+        val across = Panel(0.0f, 0.1f, 1.0f, 0.5f)
+        assertEquals(4, planOn(null, listOf(across), w = 2000, h = 1500).size)
+        val pieces = planOn(landscapePhone, listOf(across), w = 2000, h = 1500)
+        assertEquals(2, pieces.size)
+        assertEquals(0.5f, pieces[0].right, 1e-6f)
+    }
+
     private fun assertEquals(expected: Float, actual: Float, absoluteTolerance: Float, message: String? = null) {
         assertTrue(
             kotlin.math.abs(expected - actual) <= absoluteTolerance,

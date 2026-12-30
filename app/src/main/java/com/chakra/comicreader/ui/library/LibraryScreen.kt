@@ -54,17 +54,24 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.chakra.comicreader.data.db.ComicEntity
+import com.chakra.comicreader.data.settings.AppSettings
 import com.chakra.comicreader.ui.brand.ChikaWordmark
 import com.chakra.comicreader.ui.brand.OchreBadge
 import com.chakra.comicreader.ui.brand.StarburstShape
@@ -78,9 +85,9 @@ import com.chakra.comicreader.ui.theme.Crimson
 import com.chakra.comicreader.ui.theme.Ink
 import com.chakra.comicreader.ui.theme.InkSoft
 import com.chakra.comicreader.ui.theme.Ochre
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.io.File
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -93,6 +100,13 @@ fun LibraryScreen(
     val importing by viewModel.importing.collectAsStateWithLifecycle()
     val message by viewModel.message.collectAsStateWithLifecycle()
     val defaultRtl by viewModel.defaultRightToLeft.collectAsStateWithLifecycle()
+    val columns by viewModel.columns.collectAsStateWithLifecycle()
+    // The chosen count is for a phone held upright; wider screens (landscape, tablets) fit more
+    // columns at that same cover size instead of blowing the covers up.
+    val configuration = LocalConfiguration.current
+    val shortSideDp = minOf(configuration.screenWidthDp, configuration.screenHeightDp)
+    val cellMinWidth = (((shortSideDp - GRID_SIDE_PADDING * 2 - GRID_SPACING * (columns - 1)) / columns) - 1)
+        .coerceAtLeast(64).dp
     val snackbarHostState = remember { SnackbarHostState() }
     var pendingDelete by remember { mutableStateOf<ComicEntity?>(null) }
 
@@ -120,10 +134,12 @@ fun LibraryScreen(
         )
 
         LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
+            columns = GridCells.Adaptive(cellMinWidth),
             modifier = Modifier.fillMaxSize().statusBarsPadding(),
-            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 48.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            contentPadding = PaddingValues(
+                start = GRID_SIDE_PADDING.dp, end = GRID_SIDE_PADDING.dp, top = 8.dp, bottom = 48.dp,
+            ),
+            horizontalArrangement = Arrangement.spacedBy(GRID_SPACING.dp),
             verticalArrangement = Arrangement.spacedBy(18.dp),
         ) {
             item(span = { GridItemSpan(maxLineSpan) }) {
@@ -157,27 +173,19 @@ fun LibraryScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     OchreBadge("YOUR LIBRARY")
-                    // Global default direction for new comics; each comic remembers its own once opened.
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            "NEW COMICS OPEN",
-                            fontFamily = Archivo,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 7.sp,
-                            color = CreamMuted,
+                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        HeaderToggle(
+                            label = "GRID",
+                            value = "$columns×",
+                            description = "Library columns: $columns. Tap for ${nextColumnsLabel(columns)}.",
+                            onClick = viewModel::cycleColumns,
                         )
-                        Text(
-                            if (defaultRtl) "RTL" else "LTR",
-                            fontFamily = Archivo,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp,
-                            color = Ink,
-                            modifier = Modifier
-                                .padding(top = 1.dp)
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(Ochre)
-                                .clickable { viewModel.toggleDefaultDirection() }
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                        // Global default direction for new comics; each comic remembers its own once opened.
+                        HeaderToggle(
+                            label = "NEW COMICS OPEN",
+                            value = if (defaultRtl) "RTL" else "LTR",
+                            description = null,
+                            onClick = viewModel::toggleDefaultDirection,
                         )
                     }
                 }
@@ -232,11 +240,55 @@ fun LibraryScreen(
     }
 }
 
+/** Grid side padding and gutter (dp), shared by the grid and its column-width maths. */
+private const val GRID_SIDE_PADDING = 18
+private const val GRID_SPACING = 16
+
+private fun nextColumnsLabel(columns: Int): String {
+    val choices = AppSettings.LIBRARY_COLUMN_CHOICES
+    return "${choices[(choices.indexOf(columns) + 1) % choices.size]} columns"
+}
+
+/** A small muted label over an ochre value chip; tapping the chip changes the setting. */
+@Composable
+private fun HeaderToggle(label: String, value: String, description: String?, onClick: () -> Unit) {
+    Column(horizontalAlignment = Alignment.End) {
+        Text(
+            label,
+            fontFamily = Archivo,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 7.sp,
+            color = CreamMuted,
+        )
+        Text(
+            value,
+            fontFamily = Archivo,
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.sp,
+            color = Ink,
+            modifier = Modifier
+                .padding(top = 1.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(Ochre)
+                .clickable(onClick = onClick)
+                .then(if (description != null) Modifier.semantics { contentDescription = description } else Modifier)
+                .padding(horizontal = 10.dp, vertical = 4.dp),
+        )
+    }
+}
+
+/** Whether the reader has reached the comic's last page. */
+private val ComicEntity.isFinished: Boolean get() = pageCount > 0 && lastPage >= pageCount - 1
+
+/** Draws a cover in greyscale (finished comics), keeping it legible but visibly "done". */
+private val GreyscaleFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ComicCard(comic: ComicEntity, onClick: () -> Unit, onLongClick: () -> Unit) {
     val pct = if (comic.pageCount > 0) ((comic.lastPage + 1f) / comic.pageCount).coerceIn(0f, 1f) else 0f
     val started = comic.lastPage > 0
+    val finished = comic.isFinished
     Column(Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick)) {
         Box(
             Modifier
@@ -249,9 +301,19 @@ private fun ComicCard(comic: ComicEntity, onClick: () -> Unit, onLongClick: () -
         ) {
             val cover = rememberCover(comic.coverPath)
             if (cover != null) {
-                Image(cover, comic.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                Image(
+                    cover,
+                    comic.title,
+                    Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Crop,
+                    colorFilter = if (finished) GreyscaleFilter else null,
+                )
             } else {
                 GeneratedCover(comic.title)
+            }
+            if (finished) {
+                Box(Modifier.matchParentSize().background(Ink.copy(alpha = 0.35f)))
+                ReadStamp(Modifier.align(Alignment.TopEnd).padding(6.dp))
             }
             Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(7.dp).background(Ink)) {
                 Box(Modifier.fillMaxWidth(pct).fillMaxHeight().background(Ochre))
@@ -268,15 +330,37 @@ private fun ComicCard(comic: ComicEntity, onClick: () -> Unit, onLongClick: () -
             modifier = Modifier.padding(top = 9.dp),
         )
         Text(
-            if (started) "${(pct * 100).toInt()}% · pg ${comic.lastPage + 1}/${comic.pageCount}"
-            else "${comic.pageCount} pages",
+            when {
+                finished -> "READ · ${comic.pageCount} pages"
+                started -> "${(pct * 100).toInt()}% · pg ${comic.lastPage + 1}/${comic.pageCount}"
+                else -> "${comic.pageCount} pages"
+            },
             fontFamily = Archivo,
             fontWeight = FontWeight.SemiBold,
             fontSize = 9.5.sp,
             color = CreamMuted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 2.dp),
         )
     }
+}
+
+/** Ochre "READ" stamp for a finished comic's cover, tilted like the brand badges. */
+@Composable
+private fun ReadStamp(modifier: Modifier = Modifier) {
+    Text(
+        "READ",
+        fontFamily = Anton,
+        fontSize = 11.sp,
+        letterSpacing = 0.5.sp,
+        color = Ink,
+        modifier = modifier
+            .graphicsLayer { rotationZ = 4f }
+            .background(Ochre, RoundedCornerShape(2.dp))
+            .border(2.dp, Ink, RoundedCornerShape(2.dp))
+            .padding(horizontal = 6.dp, vertical = 1.dp),
+    )
 }
 
 @Composable
